@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS SNS / SQS 非同期処理ハンズオン手順書</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', 'Hiragino Sans', sans-serif; background: #f0f4f8; color: #2d3748; line-height: 1.7; }
+
+    header { background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%); color: white; padding: 2rem; text-align: center; box-shadow: 0 4px 12px rgba(13,110,253,0.3); }
+    header h1 { font-size: 2rem; margin-bottom: 0.4rem; }
+    header p { font-size: 1rem; opacity: 0.9; }
+
+    .badge { display: inline-block; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: white; padding: 0.2rem 0.8rem; border-radius: 20px; font-size: 0.8rem; margin: 0.5rem 0.3rem 0; }
+
+    nav { background: white; border-bottom: 2px solid #e2e8f0; padding: 0.8rem 2rem; position: sticky; top: 0; z-index: 100; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    nav a { color: #0d6efd; text-decoration: none; font-size: 0.85rem; padding: 0.3rem 0.8rem; border-radius: 6px; transition: background 0.2s; white-space: nowrap; }
+    nav a:hover { background: #e7f0ff; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+
+    section { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); padding: 2rem; margin-bottom: 2rem; }
+    section h2 { font-size: 1.5rem; color: #0d6efd; border-bottom: 3px solid #0d6efd; padding-bottom: 0.6rem; margin-bottom: 1.5rem; }
+    section h3 { font-size: 1.15rem; color: #2d3748; margin: 1.5rem 0 0.8rem; font-weight: 700; }
+    section h4 { font-size: 1rem; color: #4a5568; margin: 1.2rem 0 0.6rem; font-weight: 600; }
+
+    p { margin-bottom: 0.8rem; }
+    ul, ol { padding-left: 1.5rem; margin-bottom: 1rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .step-box { background: #f7faff; border-left: 5px solid #0d6efd; padding: 1rem 1.2rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+    .step-box .step-title { font-weight: 700; color: #0d6efd; margin-bottom: 0.5rem; font-size: 1rem; }
+
+    .info-box { background: #e7f0ff; border: 1px solid #b8d4ff; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+    .info-box .info-title { font-weight: 700; color: #0a58ca; margin-bottom: 0.4rem; }
+
+    .warn-box { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+    .warn-box .warn-title { font-weight: 700; color: #f59e0b; margin-bottom: 0.4rem; }
+
+    .success-box { background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+    .success-box .success-title { font-weight: 700; color: #16a34a; margin-bottom: 0.4rem; }
+
+    .danger-box { background: #fff0f0; border: 1px solid #fca5a5; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+    .danger-box .danger-title { font-weight: 700; color: #dc2626; margin-bottom: 0.4rem; }
+
+    pre, code { font-family: 'Consolas', 'Courier New', monospace; }
+    pre { background: #1e293b; color: #e2e8f0; padding: 1.2rem; border-radius: 8px; overflow-x: auto; font-size: 0.88rem; line-height: 1.6; margin: 0.8rem 0; }
+    code { background: #eef2f7; color: #d63384; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; }
+
+    .cmd { background: #0f172a; color: #7dd3fc; padding: 0.8rem 1rem; border-radius: 8px; font-family: 'Consolas', monospace; font-size: 0.9rem; margin: 0.6rem 0; display: block; white-space: pre-wrap; word-break: break-all; }
+
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9rem; }
+    th { background: #0d6efd; color: white; padding: 0.6rem 1rem; text-align: left; }
+    td { padding: 0.6rem 1rem; border-bottom: 1px solid #e2e8f0; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    tr:hover td { background: #e7f0ff; }
+
+    .arch-box { background: #f8fafc; border: 2px solid #0d6efd; border-radius: 12px; padding: 1.5rem; text-align: center; margin: 1rem 0; font-size: 0.95rem; }
+    .arch-box .layer { background: white; border: 1px solid #cbd5e0; border-radius: 8px; padding: 0.8rem; margin: 0.5rem auto; max-width: 600px; }
+    .arch-box .arrow { color: #0d6efd; font-size: 1.5rem; margin: 0.2rem 0; }
+
+    .workflow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0; }
+    .wf-step { background: #0d6efd; color: white; padding: 0.6rem 1.2rem; border-radius: 8px; font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+    .wf-arrow { color: #0d6efd; font-size: 1.4rem; font-weight: 700; }
+
+    .num-badge { display: inline-block; background: #0d6efd; color: white; width: 28px; height: 28px; border-radius: 50%; text-align: center; line-height: 28px; font-weight: 700; font-size: 0.9rem; margin-right: 0.5rem; flex-shrink: 0; }
+
+    .step-row { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.6rem 0; }
+    .step-row-content { flex: 1; }
+
+    .tag-green { background: #d1fae5; color: #065f46; padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; }
+    .tag-blue { background: #dbeafe; color: #1e40af; padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; }
+    .tag-orange { background: #ffedd5; color: #92400e; padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; }
+    .tag-red { background: #fee2e2; color: #991b1b; padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; }
+    .tag-purple { background: #ede9fe; color: #5b21b6; padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; }
+
+    .console-path { background: #f1f5f9; border: 1px solid #cbd5e0; border-radius: 6px; padding: 0.4rem 0.8rem; font-size: 0.88rem; color: #334155; margin: 0.4rem 0; display: inline-block; }
+    .console-path span { color: #0d6efd; font-weight: 700; }
+
+    .input-row { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; font-size: 0.92rem; }
+    .input-label { min-width: 200px; color: #4a5568; font-weight: 600; }
+    .input-value { background: #f0f6ff; border: 1px solid #b8d4ff; border-radius: 4px; padding: 0.2rem 0.7rem; font-family: 'Consolas', monospace; color: #1e40af; font-size: 0.9rem; }
+
+    footer { text-align: center; padding: 2rem; color: #718096; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>AWS SNS / SQS 非同期処理ハンズオン</h1>
+  <p>マネジメントコンソールで学ぶ Pub/Sub メッセージング基礎</p>
+  <div>
+    <span class="badge">Amazon SNS</span>
+    <span class="badge">Amazon SQS</span>
+    <span class="badge">マネジメントコンソール</span>
+    <span class="badge">所要時間 30〜45 分</span>
+    <span class="badge">v1.0</span>
+  </div>
+</header>
+
+<nav>
+  <a href="#overview">SNS / SQS とは</a>
+  <a href="#architecture">構築する構成</a>
+  <a href="#prereq">事前準備</a>
+  <a href="#handson1">ハンズオン①: SQSキュー作成</a>
+  <a href="#handson2">ハンズオン②: SNSトピック作成</a>
+  <a href="#handson3">ハンズオン③: サブスクリプション設定</a>
+  <a href="#handson4">ハンズオン④: メッセージ送受信</a>
+  <a href="#cleanup">後片付け</a>
+</nav>
+
+<div class="container">
+
+  <!-- ============================================================ -->
+  <!-- 概要 -->
+  <!-- ============================================================ -->
+  <section id="overview">
+    <h2>Amazon SNS / SQS とは</h2>
+
+    <h3>Amazon SNS (Simple Notification Service)</h3>
+    <p>
+      <strong>Amazon SNS</strong> は、パブリッシャーからサブスクライバーへメッセージを配信するマネージド型の
+      <strong>Pub/Sub サービス</strong>です。1 件のメッセージを複数の宛先（SQS・Lambda・HTTP・メール等）へ
+      同時に配信できます。
+    </p>
+    <table>
+      <tr><th>特徴</th><th>説明</th></tr>
+      <tr><td>プッシュ型</td><td>SNS がサブスクライバーへ能動的に配信する</td></tr>
+      <tr><td>Fan-out</td><td>1 トピックに複数サブスクライバーを登録し、同時配信できる</td></tr>
+      <tr><td>サブスクライバー種別</td><td>SQS / Lambda / HTTP(S) / Email / SMS / Kinesis Data Firehose</td></tr>
+      <tr><td>メッセージ保持</td><td>配信後は保持しない（失敗時の再配信は設定による）</td></tr>
+    </table>
+
+    <h3>Amazon SQS (Simple Queue Service)</h3>
+    <p>
+      <strong>Amazon SQS</strong> は、メッセージを一時的に蓄えるマネージド型の<strong>メッセージキュー</strong>です。
+      送信側と受信側を非同期に分離し、受信側が自分のペースでメッセージを取り出せます。
+    </p>
+    <table>
+      <tr><th>特徴</th><th>説明</th></tr>
+      <tr><td>プル型</td><td>コンシューマー側がキューをポーリングしてメッセージを取得する</td></tr>
+      <tr><td>メッセージ保持</td><td>最大 14 日間メッセージを保持（デフォルト 4 日）</td></tr>
+      <tr><td>Standard / FIFO</td><td>Standard は高スループット・順序不保証、FIFO は順序保証・重複排除</td></tr>
+      <tr><td>Visibility Timeout</td><td>取得中のメッセージを他のコンシューマーから一時的に見えなくする時間</td></tr>
+      <tr><td>DLQ</td><td>処理失敗メッセージを別キューへ転送する Dead Letter Queue 機能</td></tr>
+    </table>
+
+    <h3>SNS と SQS の使い分け</h3>
+    <table>
+      <tr><th>観点</th><th>SNS</th><th>SQS</th></tr>
+      <tr><td>配信方式</td><td>プッシュ（SNS → サブスクライバー）</td><td>プル（コンシューマーが取得）</td></tr>
+      <tr><td>メッセージ保持</td><td>なし（配信後消える）</td><td>あり（最大 14 日）</td></tr>
+      <tr><td>複数受信者</td><td>できる（Fan-out）</td><td>1 件は 1 コンシューマーが処理</td></tr>
+      <tr><td>主なユースケース</td><td>通知・イベント配信</td><td>ジョブキュー・処理バッファ</td></tr>
+    </table>
+
+    <div class="info-box">
+      <div class="info-title">SNS + SQS の組み合わせが強力な理由</div>
+      <p>SNS 単体では「サブスクライバーが落ちていたらメッセージが消える」という課題があります。
+      SNS の後段に SQS を置くことで、<strong>受信側が停止中もメッセージをキューに蓄積</strong>でき、
+      耐障害性が高まります。これが <strong>Fan-out パターン</strong>の基本形です。</p>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- アーキテクチャ -->
+  <!-- ============================================================ -->
+  <section id="architecture">
+    <h2>今回構築するアーキテクチャ</h2>
+
+    <p>注文受付システムを想定した、シンプルな SNS → SQS の Pub/Sub 構成を作ります。</p>
+
+    <div class="arch-box">
+      <div class="layer" style="background:#fff8e1; border-color:#f59e0b; max-width:280px;">
+        <strong style="color:#92400e;">注文発行者 (Publisher)</strong><br>
+        <small>マネジメントコンソールから<br>SNS にメッセージをパブリッシュ</small>
+      </div>
+      <div class="arrow">↓ Publish</div>
+      <div class="layer" style="background:#e7f0ff; border-color:#0d6efd; max-width:400px;">
+        <strong style="color:#0a58ca;">SNS トピック</strong><br>
+        <code>handson-order-topic</code><br>
+        <small>受け取ったメッセージをサブスクライバーへ配信</small>
+      </div>
+      <div class="arrow">↓ Subscribe (SQS)</div>
+      <div class="layer" style="background:#f0fdf4; border-color:#16a34a; max-width:400px;">
+        <strong style="color:#065f46;">SQS キュー</strong><br>
+        <code>handson-order-queue</code><br>
+        <small>メッセージを蓄積し、コンシューマーの取得を待機</small>
+      </div>
+      <div class="arrow">↓ Receive</div>
+      <div class="layer" style="background:#fff0f0; border-color:#dc2626; max-width:280px;">
+        <strong style="color:#991b1b;">注文処理ワーカー (Consumer)</strong><br>
+        <small>マネジメントコンソールから<br>SQS のメッセージを受信・確認</small>
+      </div>
+    </div>
+
+    <h3>作成するリソース一覧</h3>
+    <table>
+      <tr><th>リソース種別</th><th>名前</th><th>備考</th></tr>
+      <tr><td>SQS キュー</td><td><code>handson-order-queue</code></td><td>Standard キュー</td></tr>
+      <tr><td>SNS トピック</td><td><code>handson-order-topic</code></td><td>Standard トピック</td></tr>
+      <tr><td>SNS サブスクリプション</td><td>—</td><td>トピック → キュー の紐付け</td></tr>
+    </table>
+
+    <h3>ハンズオンの流れ</h3>
+    <div class="workflow">
+      <span class="wf-step">① SQSキュー作成</span>
+      <span class="wf-arrow">→</span>
+      <span class="wf-step">② SNSトピック作成</span>
+      <span class="wf-arrow">→</span>
+      <span class="wf-step">③ SNS→SQS サブスクリプション</span>
+      <span class="wf-arrow">→</span>
+      <span class="wf-step">④ メッセージ送受信確認</span>
+      <span class="wf-arrow">→</span>
+      <span class="wf-step">⑤ 後片付け</span>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 事前準備 -->
+  <!-- ============================================================ -->
+  <section id="prereq">
+    <h2>事前準備</h2>
+
+    <h3>必要なもの</h3>
+    <ul>
+      <li>AWS アカウント（本ハンズオンは <strong>ほぼ無料枠内</strong> で完了します）</li>
+      <li>SNS・SQS へのアクセス権を持つ IAM ユーザー / ロール</li>
+      <li>ブラウザ（AWS マネジメントコンソールにアクセス可能なもの）</li>
+    </ul>
+
+    <h3>使用リージョン</h3>
+    <p>本ハンズオンでは <strong>東京リージョン（ap-northeast-1）</strong> を使用します。</p>
+    <div class="step-box">
+      <div class="step-title">リージョンの確認・変更</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">AWS マネジメントコンソール右上のリージョン表示をクリックし、<strong>アジアパシフィック (東京) ap-northeast-1</strong> を選択します。</div>
+      </div>
+    </div>
+
+    <div class="warn-box">
+      <div class="warn-title">注意: リージョンの統一</div>
+      SNS トピックと SQS キューは<strong>同一リージョン</strong>に作成する必要があります。
+      作業中にリージョンが変わっていないか都度確認してください。
+    </div>
+
+    <h3>IAM 権限の確認</h3>
+    <p>最低限、以下のポリシーがアタッチされていることを確認してください。</p>
+    <table>
+      <tr><th>ポリシー名</th><th>用途</th></tr>
+      <tr><td><code>AmazonSNSFullAccess</code></td><td>SNS トピック・サブスクリプションの作成・操作</td></tr>
+      <tr><td><code>AmazonSQSFullAccess</code></td><td>SQS キューの作成・メッセージ送受信</td></tr>
+    </table>
+    <div class="info-box">
+      <div class="info-title">管理者権限を持つアカウントで実施する場合</div>
+      <code>AdministratorAccess</code> ポリシーがあれば上記の確認は不要です。
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ハンズオン①: SQSキュー作成 -->
+  <!-- ============================================================ -->
+  <section id="handson1">
+    <h2>ハンズオン①: SQS キューの作成</h2>
+
+    <p>最初に SQS キューを作成します。SNS トピックより先に作成するのは、
+    後のサブスクリプション設定でキューの ARN が必要になるためです。</p>
+
+    <h3>Step 1: SQS コンソールを開く</h3>
+    <div class="step-box">
+      <div class="step-title">SQS サービスへ移動</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          マネジメントコンソール上部の検索バーに <strong>SQS</strong> と入力し、
+          <strong>Simple Queue Service</strong> をクリックします。
+          <br><span class="console-path">サービス検索 → <span>Simple Queue Service</span></span>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">左側メニューの <strong>キュー</strong> をクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 2: キューを作成する</h3>
+    <div class="step-box">
+      <div class="step-title">「キューの作成」ボタンをクリック</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">右上の <strong>「キューの作成」</strong> ボタンをクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 3: キューの設定を入力する</h3>
+    <div class="step-box">
+      <div class="step-title">基本設定</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content"><strong>タイプ</strong> は <strong>スタンダード</strong> を選択します（デフォルト）。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>名前</strong> に以下を入力します。
+          <div class="input-row">
+            <span class="input-label">名前</span>
+            <span class="input-value">handson-order-queue</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-box">
+      <div class="step-title">設定パラメータ（デフォルトのまま）</div>
+      <table>
+        <tr><th>項目</th><th>値</th><th>説明</th></tr>
+        <tr><td>可視性タイムアウト</td><td>30 秒</td><td>メッセージ取得後、他から見えなくなる時間</td></tr>
+        <tr><td>メッセージ保持期間</td><td>4 日</td><td>メッセージをキューに保持する最大期間</td></tr>
+        <tr><td>配信遅延</td><td>0 秒</td><td>メッセージが見えるようになるまでの遅延</td></tr>
+        <tr><td>メッセージの最大サイズ</td><td>256 KB</td><td>1 件のメッセージの最大サイズ</td></tr>
+        <tr><td>メッセージ受信待機時間</td><td>0 秒</td><td>0 = ショートポーリング（今回はデフォルトのまま）</td></tr>
+      </table>
+      <p style="margin-top:0.5rem; color:#718096; font-size:0.9rem;">
+        今回はすべてデフォルト値のまま進みます。
+      </p>
+    </div>
+
+    <h3>Step 4: キューを作成する</h3>
+    <div class="step-box">
+      <div class="step-title">作成ボタンをクリック</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">ページ下部の <strong>「キューの作成」</strong> ボタンをクリックします。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">作成完了後、キューの詳細画面に遷移します。</div>
+      </div>
+    </div>
+
+    <h3>Step 5: キューの ARN を確認・メモする</h3>
+    <div class="step-box">
+      <div class="step-title">ARN のコピー</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          キュー詳細画面の <strong>「詳細」タブ</strong> を開き、<strong>ARN</strong> をコピーします。<br>
+          形式: <code>arn:aws:sqs:ap-northeast-1:&lt;アカウントID&gt;:handson-order-queue</code>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">コピーした ARN をメモ帳等に保存しておきます（次のハンズオンで使用します）。</div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">確認ポイント</div>
+      キューの一覧に <strong>handson-order-queue</strong> が表示されていれば成功です。
+      ステータスが <strong>「アクティブ」</strong> になっていることを確認してください。
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ハンズオン②: SNSトピック作成 -->
+  <!-- ============================================================ -->
+  <section id="handson2">
+    <h2>ハンズオン②: SNS トピックの作成</h2>
+
+    <h3>Step 1: SNS コンソールを開く</h3>
+    <div class="step-box">
+      <div class="step-title">SNS サービスへ移動</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          マネジメントコンソール上部の検索バーに <strong>SNS</strong> と入力し、
+          <strong>Simple Notification Service</strong> をクリックします。
+          <br><span class="console-path">サービス検索 → <span>Simple Notification Service</span></span>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">左側メニューの <strong>トピック</strong> をクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 2: トピックを作成する</h3>
+    <div class="step-box">
+      <div class="step-title">「トピックの作成」ボタンをクリック</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">右上の <strong>「トピックの作成」</strong> ボタンをクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 3: トピックの設定を入力する</h3>
+    <div class="step-box">
+      <div class="step-title">基本設定</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content"><strong>タイプ</strong> は <strong>スタンダード</strong> を選択します。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>名前</strong> に以下を入力します。
+          <div class="input-row">
+            <span class="input-label">名前</span>
+            <span class="input-value">handson-order-topic</span>
+          </div>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">その他の項目はデフォルトのまま、ページ下部の <strong>「トピックの作成」</strong> ボタンをクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 4: トピックの ARN を確認・メモする</h3>
+    <div class="step-box">
+      <div class="step-title">ARN のコピー</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          作成完了後に表示されるトピック詳細画面で <strong>ARN</strong> をコピーします。<br>
+          形式: <code>arn:aws:sns:ap-northeast-1:&lt;アカウントID&gt;:handson-order-topic</code>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">コピーした ARN をメモ帳等に保存します。</div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">確認ポイント</div>
+      トピックの一覧に <strong>handson-order-topic</strong> が表示されていれば成功です。
+    </div>
+
+    <div class="info-box">
+      <div class="info-title">Standard と FIFO の違い</div>
+      <table>
+        <tr><th>項目</th><th>Standard</th><th>FIFO</th></tr>
+        <tr><td>スループット</td><td>ほぼ無制限</td><td>最大 300 件/秒（バッチで 3,000 件/秒）</td></tr>
+        <tr><td>メッセージ順序</td><td>ベストエフォート（保証なし）</td><td>送信順に配信</td></tr>
+        <tr><td>重複</td><td>まれに重複あり</td><td>重複排除あり</td></tr>
+        <tr><td>主なユースケース</td><td>高スループットな通知・イベント</td><td>金融・在庫など順序重要な処理</td></tr>
+      </table>
+      今回は Standard を使用します。
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ハンズオン③: サブスクリプション設定 -->
+  <!-- ============================================================ -->
+  <section id="handson3">
+    <h2>ハンズオン③: SNS → SQS サブスクリプションの設定</h2>
+
+    <p>SNS トピックに SQS キューをサブスクライブ（購読）させます。
+    これにより、トピックへのメッセージが自動的にキューへ転送されるようになります。</p>
+
+    <h3>Step 1: サブスクリプションを作成する</h3>
+    <div class="step-box">
+      <div class="step-title">SNS トピック詳細画面からサブスクリプションを作成</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          SNS コンソール → <strong>トピック</strong> → <strong>handson-order-topic</strong> をクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          トピック詳細画面下部の <strong>「サブスクリプション」</strong> タブをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          <strong>「サブスクリプションの作成」</strong> ボタンをクリックします。
+        </div>
+      </div>
+    </div>
+
+    <h3>Step 2: サブスクリプションの設定を入力する</h3>
+    <div class="step-box">
+      <div class="step-title">設定値の入力</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          <strong>トピック ARN</strong> が自動入力されていることを確認します。<br>
+          <code>arn:aws:sns:ap-northeast-1:&lt;アカウントID&gt;:handson-order-topic</code>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>プロトコル</strong> のドロップダウンから <strong>Amazon SQS</strong> を選択します。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          <strong>エンドポイント</strong> に、ハンズオン① でコピーした SQS キューの ARN を貼り付けます。
+          <div class="input-row">
+            <span class="input-label">エンドポイント</span>
+            <span class="input-value">arn:aws:sqs:ap-northeast-1:&lt;アカウントID&gt;:handson-order-queue</span>
+          </div>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">4</span>
+        <div class="step-row-content">
+          ページ下部の <strong>「サブスクリプションの作成」</strong> ボタンをクリックします。
+        </div>
+      </div>
+    </div>
+
+    <div class="warn-box">
+      <div class="warn-title">エラーが出た場合: SQS キューのアクセスポリシー</div>
+      <p>SNS が SQS へメッセージを送信するには、<strong>SQS キューのアクセスポリシー</strong>で SNS トピックからの
+      <code>SendMessage</code> を許可する必要があります。</p>
+      <p>マネジメントコンソールからサブスクリプションを作成した場合、
+      このポリシーは<strong>自動的に付与される</strong>ため、通常は手動設定は不要です。
+      もしエラーになる場合は、次の手順でポリシーを確認してください。</p>
+
+      <h4>SQS アクセスポリシーの確認手順</h4>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          SQS コンソール → <strong>handson-order-queue</strong> → <strong>アクセスポリシー</strong> タブを開きます。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          以下のようなステートメントが自動追加されていることを確認します。
+        </div>
+      </div>
+      <pre>{
+  "Effect": "Allow",
+  "Principal": { "Service": "sns.amazonaws.com" },
+  "Action": "SQS:SendMessage",
+  "Resource": "arn:aws:sqs:ap-northeast-1:&lt;アカウントID&gt;:handson-order-queue",
+  "Condition": {
+    "ArnEquals": {
+      "aws:SourceArn": "arn:aws:sns:ap-northeast-1:&lt;アカウントID&gt;:handson-order-topic"
+    }
+  }
+}</pre>
+    </div>
+
+    <h3>Step 3: サブスクリプションを確認する</h3>
+    <div class="step-box">
+      <div class="step-title">ステータスの確認</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          サブスクリプションの一覧に戻り、ステータスが <strong>「確認済み」</strong> になっていることを確認します。
+        </div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">確認ポイント</div>
+      <ul>
+        <li>サブスクリプションの <strong>ステータス</strong> が「確認済み」</li>
+        <li><strong>プロトコル</strong> が「Amazon SQS」</li>
+        <li><strong>エンドポイント</strong> が SQS キューの ARN と一致している</li>
+      </ul>
+    </div>
+
+    <div class="info-box">
+      <div class="info-title">「確認済み」と「確認待ち」の違い</div>
+      SQS をサブスクライバーにした場合、AWS が自動的に確認処理を行い即座に「確認済み」になります。
+      メールや HTTP エンドポイントの場合は、受信側での確認操作（メールのリンククリック等）が必要なため「確認待ち」になります。
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ハンズオン④: メッセージ送受信 -->
+  <!-- ============================================================ -->
+  <section id="handson4">
+    <h2>ハンズオン④: メッセージの送受信確認</h2>
+
+    <p>SNS トピックにメッセージをパブリッシュし、SQS キューに届いていることを確認します。</p>
+
+    <h3>Step 1: SNS からメッセージをパブリッシュする</h3>
+    <div class="step-box">
+      <div class="step-title">SNS コンソールからメッセージを送信</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          SNS コンソール → <strong>トピック</strong> → <strong>handson-order-topic</strong> をクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          トピック詳細画面右上の <strong>「メッセージのパブリッシュ」</strong> ボタンをクリックします。
+        </div>
+      </div>
+    </div>
+
+    <div class="step-box">
+      <div class="step-title">メッセージ内容の入力</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          <strong>件名 (オプション)</strong> に以下を入力します。
+          <div class="input-row">
+            <span class="input-label">件名</span>
+            <span class="input-value">新規注文</span>
+          </div>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>メッセージ本文</strong> の <strong>「すべてのプロトコルで同じペイロードを送信する」</strong> を選択します（デフォルト）。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          <strong>メッセージ本文</strong> テキストエリアに以下を入力します。
+          <pre>{
+  "orderId": "ORD-001",
+  "item": "商品A",
+  "quantity": 2,
+  "price": 5000
+}</pre>
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">4</span>
+        <div class="step-row-content">
+          ページ下部の <strong>「メッセージのパブリッシュ」</strong> ボタンをクリックします。
+        </div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">送信成功の確認</div>
+      「メッセージ ID: <code>xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</code> がパブリッシュされました。」
+      と表示されれば送信成功です。
+    </div>
+
+    <h3>Step 2: SQS キューにメッセージが届いているか確認する</h3>
+    <div class="step-box">
+      <div class="step-title">SQS コンソールでキューを確認</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          SQS コンソール → <strong>キュー</strong> → <strong>handson-order-queue</strong> をクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>「モニタリング」タブ</strong> を開き、<strong>「利用可能なメッセージ数」</strong> が <strong>1</strong> になっていることを確認します。
+          <br><small style="color:#718096;">※ メトリクス反映まで 1〜2 分かかる場合があります。</small>
+        </div>
+      </div>
+    </div>
+
+    <h3>Step 3: SQS のメッセージを受信（ポーリング）する</h3>
+    <div class="step-box">
+      <div class="step-title">「メッセージの送受信」機能でメッセージを取得</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          キュー詳細画面右上の <strong>「メッセージの送受信」</strong> ボタンをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          画面下部の <strong>「メッセージをポーリング」</strong> ボタンをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          メッセージ一覧にエントリーが表示されたら、<strong>メッセージ ID をクリック</strong> して内容を確認します。
+        </div>
+      </div>
+    </div>
+
+    <h3>Step 4: メッセージ内容を確認する</h3>
+    <div class="step-box">
+      <div class="step-title">メッセージ詳細の確認</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          <strong>「本文」タブ</strong> を開きます。SNS がラップした JSON 形式でメッセージが届いています。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          以下のような JSON が表示されていることを確認します。
+          <code>Message</code> フィールドに入力したメッセージ本文が含まれています。
+        </div>
+      </div>
+      <pre>{
+  "Type": "Notification",
+  "MessageId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "TopicArn": "arn:aws:sns:ap-northeast-1:&lt;アカウントID&gt;:handson-order-topic",
+  "Subject": "新規注文",
+  "Message": "{\n  \"orderId\": \"ORD-001\",\n  \"item\": \"商品A\",\n  \"quantity\": 2,\n  \"price\": 5000\n}",
+  "Timestamp": "2026-06-12T00:00:00.000Z",
+  "SignatureVersion": "1",
+  "Signature": "...",
+  "UnsubscribeURL": "https://..."
+}</pre>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">確認が終わったら <strong>「完了」</strong> ボタンをクリックしてダイアログを閉じます。</div>
+      </div>
+    </div>
+
+    <div class="info-box">
+      <div class="info-title">SNS がメッセージをラップする理由</div>
+      SQS で受け取ったメッセージは、SNS が付加した <code>Type</code>・<code>TopicArn</code>・<code>Timestamp</code>
+      等のメタデータに包まれています。実際のアプリケーションでは <code>Message</code> フィールドをパースして
+      本文を取り出します。
+    </div>
+
+    <h3>Step 5: メッセージを削除する</h3>
+    <div class="step-box">
+      <div class="step-title">処理済みメッセージの削除（コンシューマーの動作をシミュレート）</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          メッセージ一覧でメッセージにチェックを入れ、<strong>「削除」</strong> ボタンをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">確認ダイアログで <strong>「削除」</strong> をクリックします。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          キューの <strong>「利用可能なメッセージ数」</strong> が <strong>0</strong> に戻ることを確認します。
+        </div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">ハンズオン完了！</div>
+      以下の一連の流れを体験できました。
+      <ul>
+        <li>SNS トピックへのメッセージパブリッシュ</li>
+        <li>SNS → SQS への自動転送（サブスクリプション）</li>
+        <li>SQS キューからのメッセージ受信・確認</li>
+        <li>処理済みメッセージの削除</li>
+      </ul>
+    </div>
+
+    <h3>（応用）メッセージをさらに送ってみる</h3>
+    <div class="step-box">
+      <div class="step-title">複数メッセージのパブリッシュ</div>
+      <p>SNS から複数のメッセージを送ってみましょう。SQS キューに蓄積されていく様子が確認できます。</p>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">
+          Step 1 〜 Step 3 を繰り返し、異なる内容（例: <code>orderId: "ORD-002"</code>）で 3 件ほど送信します。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          SQS コンソールのキューで「利用可能なメッセージ数」が増えていることを確認します。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          「メッセージをポーリング」して、複数のメッセージが取得できることを確認します。
+        </div>
+      </div>
+    </div>
+
+    <div class="info-box">
+      <div class="info-title">Visibility Timeout の挙動を理解する</div>
+      <p>SQS でメッセージを受信（ポーリング）すると、そのメッセージは<strong>可視性タイムアウト（デフォルト 30 秒）</strong>
+      の間、他のコンシューマーから見えなくなります。</p>
+      <p>この仕組みにより、複数のワーカーが同じメッセージを二重処理するのを防いでいます。
+      タイムアウト内に削除しなければ、メッセージはキューに戻り再度取得可能になります。</p>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 後片付け -->
+  <!-- ============================================================ -->
+  <section id="cleanup">
+    <h2>後片付け（リソースの削除）</h2>
+
+    <div class="danger-box">
+      <div class="danger-title">作業終了後は必ずリソースを削除してください</div>
+      SNS・SQS は無料枠内での利用ですが、不要なリソースは削除する習慣をつけましょう。
+    </div>
+
+    <h3>削除順序</h3>
+    <p>サブスクリプション → SNS トピック → SQS キュー の順に削除します。</p>
+
+    <h3>Step 1: SNS サブスクリプションを削除する</h3>
+    <div class="step-box">
+      <div class="step-title">サブスクリプションの削除</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">SNS コンソール → 左側メニューの <strong>「サブスクリプション」</strong> をクリックします。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>handson-order-topic</strong> に紐づくサブスクリプションにチェックを入れ、
+          <strong>「アクション」→「削除」</strong> をクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">確認ダイアログで <strong>「削除」</strong> をクリックします。</div>
+      </div>
+    </div>
+
+    <h3>Step 2: SNS トピックを削除する</h3>
+    <div class="step-box">
+      <div class="step-title">トピックの削除</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">SNS コンソール → <strong>「トピック」</strong> をクリックします。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>handson-order-topic</strong> にチェックを入れ、<strong>「削除」</strong> ボタンをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          確認ダイアログに <strong>「これを削除」</strong> と入力し、<strong>「削除」</strong> ボタンをクリックします。
+        </div>
+      </div>
+    </div>
+
+    <h3>Step 3: SQS キューを削除する</h3>
+    <div class="step-box">
+      <div class="step-title">キューの削除</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">SQS コンソール → <strong>「キュー」</strong> をクリックします。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">
+          <strong>handson-order-queue</strong> にチェックを入れ、<strong>「削除」</strong> ボタンをクリックします。
+        </div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">3</span>
+        <div class="step-row-content">
+          確認ダイアログにキュー名 <strong>handson-order-queue</strong> を入力し、<strong>「削除」</strong> をクリックします。
+        </div>
+      </div>
+    </div>
+
+    <h3>Step 4: 削除を確認する</h3>
+    <div class="step-box">
+      <div class="step-title">リソースが消えていることを確認</div>
+      <div class="step-row">
+        <span class="num-badge">1</span>
+        <div class="step-row-content">SNS コンソールの <strong>「トピック」</strong> 一覧から <code>handson-order-topic</code> が消えていることを確認します。</div>
+      </div>
+      <div class="step-row">
+        <span class="num-badge">2</span>
+        <div class="step-row-content">SQS コンソールの <strong>「キュー」</strong> 一覧から <code>handson-order-queue</code> が消えていることを確認します。</div>
+      </div>
+    </div>
+
+    <div class="success-box">
+      <div class="success-title">後片付け完了</div>
+      全リソースが削除されました。お疲れ様でした！
+    </div>
+
+    <h3>ハンズオンのまとめ</h3>
+    <table>
+      <tr><th>学習ポイント</th><th>内容</th></tr>
+      <tr><td>SNS の役割</td><td>メッセージを複数のサブスクライバーへ配信する Pub/Sub ハブ</td></tr>
+      <tr><td>SQS の役割</td><td>メッセージを蓄積し、コンシューマーのペースで処理させるキュー</td></tr>
+      <tr><td>組み合わせの効果</td><td>受信側が停止中もメッセージを保持できる耐障害性の高い非同期構成</td></tr>
+      <tr><td>サブスクリプション</td><td>SNS トピックと SQS キューを紐付ける設定</td></tr>
+      <tr><td>Visibility Timeout</td><td>メッセージ二重処理を防ぐ SQS の仕組み</td></tr>
+    </table>
+
+    <h3>次のステップ</h3>
+    <div class="info-box">
+      <div class="info-title">さらに学ぶには</div>
+      <ul>
+        <li><strong>Dead Letter Queue (DLQ)</strong> — 処理失敗メッセージを別キューへ転送して調査・リトライできる</li>
+        <li><strong>Lambda との連携</strong> — SQS をイベントソースとして Lambda を自動起動できる</li>
+        <li><strong>Fan-out パターン</strong> — 1 つの SNS トピックに複数の SQS キューをサブスクライブして並列処理</li>
+        <li><strong>FIFO キュー</strong> — 順序保証・重複排除が必要なユースケースへの対応</li>
+        <li><strong>メッセージフィルタリング</strong> — サブスクリプションフィルターポリシーで特定メッセージのみ受信</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  AWS SNS / SQS 非同期処理ハンズオン v1.0 | 東京リージョン (ap-northeast-1) | 2026-06-12
+</footer>
+
+</body>
+</html>
